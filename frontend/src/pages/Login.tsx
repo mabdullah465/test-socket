@@ -20,10 +20,25 @@ export default function Login({ onLogin }: LoginProps) {
 
     try {
       const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001';
+      
+      // Request login from dummy backend
       const response = await axios.post(`${API_URL}/api/login`, { name, role });
       
-      onLogin({ id: response.data.user_id, name, role });
+      /**
+       * SUCCESS: Capture the full response data.
+       * The response includes: { user_id, jwt_token, name, role }
+       */
+      const userData = {
+        id: response.data.user_id,
+        name: name,
+        role: role,
+        jwt_token: response.data.jwt_token // CRITICAL: Capturing the token for Socket Auth
+      };
+
+      // Call the parent handler (usually in App.tsx) to save to localStorage
+      onLogin(userData);
       
+      // Navigate based on role
       if (role === 'customer') {
         navigate('/menu');
       } else {
@@ -31,6 +46,7 @@ export default function Login({ onLogin }: LoginProps) {
       }
     } catch (error) {
       console.error('Login failed:', error);
+      alert("Login failed. Make sure your dummy backend is running on port 3001.");
       setIsSubmitting(false);
     }
   };

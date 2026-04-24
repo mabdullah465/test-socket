@@ -5,7 +5,9 @@ import { users, orders, messages, menuItems } from "./store.js";
 
 const router = express.Router();
 
-// Helper for sending notifications to the third-party service
+/**
+ * HELPER: Send notification to the third-party Socket Service
+ */
 const sendSocketNotification = async (
   userId: string,
   type: string,
@@ -14,50 +16,48 @@ const sendSocketNotification = async (
 ) => {
   try {
     await axios.post(
-      `https://notificationservicefrontend.onrender.com/api/event/notification`,
+      `${process.env.SOCKET_SERVICE_URL}/api/event/notification`,
       {
+        project_id: process.env.MY_PROJECT_ID, // Your Dashboard UUID
         user_id: userId,
-        type: type, // e.g., 'info', 'success'
+        type: type,
         data: {
           title: title,
           body: body,
-          at: new Date().toISOString(),
         },
       },
     );
   } catch (err: any) {
-    console.error(
-      "Failed to relay notification to Socket Service:",
-      err.message,
-    );
+    console.error("Socket Service Relay Error:", err.message);
   }
 };
 
 /**
- * 1. AUTH VERIFICATION (For your Socket Server)
+ * 1. SOCKET AUTH VERIFICATION
+ * Your Socket Server calls this to verify the user via token.
  */
 router.get(
   "/verify-socket-auth",
   (req: express.Request, res: express.Response): any => {
     const authHeader = req.headers.authorization;
-    if (!authHeader)
-      return res.status(401).json({ error: "Authorization header missing" });
+    if (!authHeader) return res.status(401).json({ error: "No token" });
 
     const token = authHeader.split(" ")[1];
     const user = users.find((u) => u.token === token);
 
-    if (!user) return res.status(401).json({ error: "Invalid token" });
+    if (!user) return res.status(401).json({ error: "Invalid session" });
 
     res.json({ id: user.id, name: user.name, role: user.role });
   },
 );
 
 /**
- * 2. LOGIN (Dummy Site Login)
+ * 2. AUTH (LOGIN)
  */
 router.post("/login", (req: express.Request, res: express.Response): any => {
   const { name, role } = req.body;
-  if (!name || !role) return res.status(400).json({ error: "Missing fields" });
+  if (!name || !role)
+    return res.status(400).json({ error: "Name and role required" });
 
   const user = {
     id: uuidv4(),
@@ -71,17 +71,34 @@ router.post("/login", (req: express.Request, res: express.Response): any => {
 });
 
 /**
- * 3. PLACING ORDERS
+ * 3. MENU
+ */
+router.get("/menu", (req: express.Request, res: express.Response) => {
+  res.json(menuItems);
+});
+
+/**
+ * 4. ORDERS - PLACING AN ORDER
  */
 router.post("/orders", async (req: express.Request, res: express.Response) => {
   const { customer_id, customer_name, items, delivery_address } = req.body;
+
+  let total_price = 0;
+  const orderItems = items.map((item: any) => {
+    const menuItem = menuItems.find((m) => m.id === item.menu_item_id);
+    if (menuItem) {
+      total_price += menuItem.price * item.quantity;
+      return { ...item, name: menuItem.name, price: menuItem.price };
+    }
+    return item;
+  });
 
   const order = {
     id: uuidv4(),
     customer_id,
     customer_name,
-    items, // Simplified for brevity
-    total_price: 100, // Dummy price
+    items: orderItems,
+    total_price,
     delivery_address,
     status: "pending" as const,
     created_at: new Date(),
@@ -89,53 +106,120 @@ router.post("/orders", async (req: express.Request, res: express.Response) => {
 
   orders.push(order);
 
-  // Relay Notification via Third-Party Socket
+  // Notify the customer that the order is placed
   await sendSocketNotification(
     customer_id,
     "success",
     "Order Placed!",
-    `Your order #${order.id.slice(0, 5)} is now pending.`,
+    `Order #${order.id.slice(0, 5)} is pending.`,
   );
 
-  res.json({ order_id: order.id, status: "pending" });
+  res.json({ order_id: order.id, status: "pending", order });
 });
 
 /**
- * 4. ACCEPTING ORDERS (Rider Action)
+ * 5. ORDERS - LIST AVAILABLE (For Riders)
+ */
+router.get(
+  "/orders/available",
+  (req: express.Request, res: express.Response) => {
+    const availableOrders = orders.filter((o) => o.status === "pending");
+    res.json(availableOrders);
+  },
+);
+
+/**
+ * 6. ORDERS - ACCEPT ORDER (Rider Action)
  */
 router.patch(
   "/orders/:id/accept",
   async (req: express.Request, res: express.Response): any => {
     const { id } = req.params;
+    const { rider_id } = req.body;
+
     const order = orders.find((o) => o.id === id);
-
     if (!order) return res.status(404).json({ error: "Order not found" });
-    order.status = "accepted";
 
-    // Notify the Customer that a rider has accepted
+    order.status = "accepted";
+    order.rider_id = rider_id;
+
+    // Notify the Customer that a rider is coming
     await sendSocketNotification(
       order.customer_id,
       "info",
       "Rider Found!",
-      "A rider has accepted your order and is moving.",
+      "A rider has accepted your order!",
     );
 
-    res.json({ order_id: order.id, status: "accepted" });
+    res.json({ order_id: order.id, rider_id, status: "accepted" });
   },
 );
 
 /**
- * 5. MESSAGING (Chat)
+ * 7. ORDERS - CANCEL
+ */
+router.patch(
+  "/orders/:id/cancel",
+  (req: express.Request, res: express.Response): any => {
+    const { id } = req.params;
+    const order = orders.find((o) => o.id === id);
+
+    if (!order) return res.status(404).json({ error: "Order not found" });
+    order.status = "cancelled";
+
+    res.json({ order_id: order.id, status: "cancelled" });
+  },
+);
+
+/**
+ * 8. ORDERS - GET BY ID
+ */
+router.get(
+  "/orders/:id",
+  (req: express.Request, res: express.Response): any => {
+    const { id } = req.params;
+    const order = orders.find((o) => o.id === id);
+    if (!order) return res.status(404).json({ error: "Order not found" });
+    res.json(order);
+  },
+);
+
+/**
+ * 9. MESSAGES - SEND CHAT
  */
 router.post(
   "/messages",
-  async (req: express.Request, res: express.Response) => {
+  async (req: express.Request, res: express.Response): any => {
     const { order_id, sender_id, text } = req.body;
+
+    // DEBUG: Log the order_id we are looking for
+    console.log("Searching for Order ID:", order_id);
+    console.log(
+      "Current Orders in Store:",
+      orders.map((o) => o.id),
+    );
+
     const order = orders.find((o) => o.id === order_id);
 
-    if (!order) return res.status(404).json({ error: "Order not found" });
+    if (!order) {
+      return res.status(404).json({ error: "Order not found" });
+    }
 
-    // If rider sends a message, notify customer, and vice-versa
+    // Find the sender user to get their name/role
+    const sender = users.find((u) => u.id === sender_id);
+
+    const message = {
+      id: uuidv4(),
+      order_id,
+      sender_id,
+      sender_name: sender?.name || "Unknown",
+      sender_role: sender?.role || "customer",
+      text,
+      timestamp: new Date(),
+    };
+
+    messages.push(message);
+
     const receiverId =
       sender_id === order.customer_id ? order.rider_id : order.customer_id;
 
@@ -143,7 +227,19 @@ router.post(
       await sendSocketNotification(receiverId, "info", "New Message", text);
     }
 
-    res.json({ status: "sent" });
+    res.json({ status: "sent", message });
+  },
+);
+
+/**
+ * 10. MESSAGES - GET HISTORY
+ */
+router.get(
+  "/orders/:id/messages",
+  (req: express.Request, res: express.Response) => {
+    const { id } = req.params;
+    const orderMessages = messages.filter((m) => m.order_id === id);
+    res.json(orderMessages);
   },
 );
 

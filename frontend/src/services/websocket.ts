@@ -1,68 +1,50 @@
-import { io, Socket } from 'socket.io-client';
+import { io, Socket } from "socket.io-client";
 
-const SOCKET_URL = import.meta.env.VITE_WEBSOCKET_URL || 'http://localhost:3001';
-
-class WebSocketService {
+class SocketService {
   private socket: Socket | null = null;
-  private callbacks: { [orderId: string]: (message: any) => void } = {};
 
   connect() {
-    if (!this.socket) {
-      this.socket = io(SOCKET_URL);
-      
-      this.socket.on('connect', () => {
-        console.log('Connected to WebSocket');
-      });
+    if (this.socket?.connected) return;
 
-      this.socket.on('message', (data) => {
-        if (data && data.order_id && this.callbacks[data.order_id]) {
-          this.callbacks[data.order_id](data);
-        }
-      });
-    }
+    const storedUser = localStorage.getItem('foodflow_user');
+    if (!storedUser) return;
+
+    const user = JSON.parse(storedUser);
+    
+    // We use the jwt_token we received from the dummy backend login
+    const token = user.jwt_token;
+
+    this.socket = io(import.meta.env.VITE_SOCKET_URL, {
+      transports: ["websocket", "polling"],
+      auth: {
+        apikey: import.meta.env.VITE_SOCKET_API_KEY,
+        token: token
+      }
+    });
+
+    this.socket.on("connect", () => {
+      console.log("✅ Connected to Realtime Service:", this.socket?.id);
+    });
+
+    this.socket.on("connect_error", (err) => {
+      console.error("❌ Socket Connection Error:", err.message);
+    });
   }
 
-  subscribeToOrder(orderId: string, callback: (message: any) => void) {
-    this.callbacks[orderId] = callback;
-    if (this.socket) {
-      this.socket.emit('subscribe', { order_id: orderId });
-    }
-  }
-
-  unsubscribeFromOrder(orderId: string) {
-    delete this.callbacks[orderId];
-    // The backend should ideally have an 'unsubscribe' event to leave the room, 
-    // but for now deleting the callback prevents UI bleeding.
-  }
-
-  sendMessage(orderId: string, senderId: string, senderName: string, senderRole: string, text: string) {
-    if (this.socket) {
-      this.socket.emit('send_message', {
-        order_id: orderId,
-        sender_id: senderId,
-        sender_name: senderName,
-        sender_role: senderRole,
-        text
-      });
-    }
-  }
-
-  sendCancelOrder(orderId: string, cancellerRole: string) {
-    if (this.socket) {
-      this.socket.emit('order_cancelled', {
-        order_id: orderId,
-        canceller_role: cancellerRole
-      });
-    }
+  // Listens for the standardized event from the Socket Service
+  onNotification(callback: (payload: any) => void) {
+    this.socket?.off("new_notification"); // Prevent duplicate listeners
+    this.socket?.on("new_notification", (payload) => {
+      callback(payload);
+    });
   }
 
   disconnect() {
     if (this.socket) {
       this.socket.disconnect();
       this.socket = null;
-      this.callbacks = {};
     }
   }
 }
 
-export const wsService = new WebSocketService();
+export const wsService = new SocketService();
