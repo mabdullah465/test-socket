@@ -2,6 +2,7 @@ export interface User {
   id: string;
   name: string;
   role: 'customer' | 'rider';
+  token?: string; // Added to store the session token
 }
 
 export interface MenuItem {
