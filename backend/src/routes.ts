@@ -69,6 +69,22 @@ router.patch('/orders/:id/accept', (req: Request, res: Response): any => {
   res.json({ order_id: order.id, rider_id, status: 'accepted' });
 });
 
+router.patch('/orders/:id/cancel', (req: Request, res: Response): any => {
+  const { id } = req.params;
+  const { user_role } = req.body; // who cancelled it
+  
+  const order = orders.find(o => o.id === id);
+  if (!order) return res.status(404).json({ error: 'Order not found' });
+  
+  if (order.status === 'cancelled') {
+    return res.status(400).json({ error: 'Order is already cancelled' });
+  }
+
+  order.status = 'cancelled';
+  
+  res.json({ order_id: order.id, status: 'cancelled' });
+});
+
 router.get('/orders/:id', (req: Request, res: Response): any => {
   const { id } = req.params;
   const order = orders.find(o => o.id === id);

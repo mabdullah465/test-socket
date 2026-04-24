@@ -33,18 +33,26 @@ function App() {
 
   return (
     <Router>
-      <div className="min-h-screen bg-gray-50 flex flex-col font-sans">
-        {/* Header */}
-        <header className="bg-white shadow-sm px-6 py-4 flex justify-between items-center">
-          <h1 className="text-2xl font-bold text-orange-600 tracking-tight">FoodFlow</h1>
+      <div className="min-h-screen bg-[#f8f9fa] flex flex-col font-sans selection:bg-orange-200">
+        {/* Sticky Glassmorphism Header */}
+        <header className="sticky top-0 z-50 glass-effect px-6 py-4 flex justify-between items-center transition-all duration-300">
+          <div className="flex items-center gap-2">
+            <div className="bg-gradient-to-tr from-orange-600 to-orange-400 p-2 rounded-xl shadow-lg shadow-orange-500/30">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="m2 22 1-1h3l9-9"/><path d="M3 21v-3l9-9"/><path d="m15 6 3.4-3.4a2.1 2.1 0 1 1 3 3L18 9l.4.4a2.1 2.1 0 1 1-3 3l-3.8-3.8a2.1 2.1 0 1 1 3-3l.4.4Z"/></svg>
+            </div>
+            <h1 className="text-2xl font-black text-gray-900 tracking-tight">Food<span className="text-orange-500">Flow</span></h1>
+          </div>
+          
           {user && (
-            <div className="flex items-center gap-4">
-              <span className="text-sm text-gray-600 font-medium">
-                {user.name} ({user.role === 'customer' ? '🛒 Customer' : '🛵 Rider'})
+            <div className="flex items-center gap-4 bg-white/80 px-4 py-2 rounded-full shadow-sm border border-gray-100">
+              <span className="text-sm text-gray-700 font-semibold flex items-center gap-2">
+                <span className="w-2 h-2 rounded-full bg-green-500"></span>
+                {user.name} <span className="text-gray-400 font-medium">({user.role === 'customer' ? 'Customer' : 'Rider'})</span>
               </span>
+              <div className="w-px h-4 bg-gray-200"></div>
               <button 
                 onClick={handleLogout}
-                className="text-sm text-red-500 hover:text-red-700 transition-colors font-medium"
+                className="text-sm text-gray-500 hover:text-red-500 transition-colors font-bold"
               >
                 Logout
               </button>
@@ -53,7 +61,7 @@ function App() {
         </header>
 
         {/* Main Content */}
-        <main className="flex-1 flex flex-col p-4 md:p-8 max-w-5xl mx-auto w-full">
+        <main className="flex-1 flex flex-col p-4 md:p-8 max-w-6xl mx-auto w-full">
           <Routes>
             <Route path="/" element={
               !user ? <Login onLogin={handleLogin} /> : 

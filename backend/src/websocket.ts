@@ -76,6 +76,23 @@ export function setupWebSocket(server: HttpServer) {
       io.to(`order_${data.order_id}`).emit('message', message);
     });
 
+    // Handle order cancelled event
+    socket.on('order_cancelled', (data) => {
+      const message = {
+        id: uuidv4(),
+        order_id: data.order_id,
+        sender_id: 'system',
+        sender_name: 'System',
+        sender_role: 'system' as const,
+        type: 'order_cancelled' as const,
+        text: `Order cancelled by ${data.canceller_role}`,
+        timestamp: new Date()
+      };
+      
+      messages.push(message);
+      io.to(`order_${data.order_id}`).emit('message', message);
+    });
+
     socket.on('disconnect', () => {
       console.log('Client disconnected:', socket.id);
     });

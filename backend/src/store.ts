@@ -26,7 +26,7 @@ export interface Order {
   items: OrderItem[];
   total_price: number;
   delivery_address: string;
-  status: 'pending' | 'accepted' | 'delivered';
+  status: 'pending' | 'accepted' | 'delivered' | 'cancelled';
   created_at: Date;
 }
 
@@ -36,7 +36,7 @@ export interface Message {
   sender_id: string;
   sender_name: string;
   sender_role: 'customer' | 'rider' | 'system';
-  type: 'chat' | 'order_placed' | 'order_accepted';
+  type: 'chat' | 'order_placed' | 'order_accepted' | 'order_cancelled';
   text?: string;
   order_data?: Order;
   timestamp: Date;
